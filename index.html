@@ -32,7 +32,7 @@ async function load(){let c=null,old=null;try{c=await caches.open('cenote-jeu');
 const un64=s=>{const n=s.length,o=new Uint8Array(n/4*3-(s.endsWith('==')?2:s.endsWith('=')?1:0));let k=0;for(let i=0;i<n;i+=1048576){const b=atob(s.slice(i,i+1048576));for(let j=0;j<b.length;j++)o[k++]=b.charCodeAt(j)}return o};
 async function run(buf){const L=new DataView(buf).getUint32(0),H=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,L))),F={};let o=4+L;
  for(const[n,t,l,z]of H){let b=new Blob([new Uint8Array(buf,o,l)],{type:t});o+=l;if(z)b=new Blob([await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()],{type:t});F[n]=b}
- let h=await F['jeu.html'].text();h=h.replace(/%%([\w.]+)%%/g,(_,n)=>URL.createObjectURL(F[n]));window.__F=F;document.open();document.write(h);document.close()}
+ let h=await F['jeu.html'].text();h=h.replace(/%%([\w.]+)%%/g,(_,n)=>URL.createObjectURL(F[n]));h=h.replace('<head>',()=>'<head>'+[...document.head.querySelectorAll('link,meta[name*="web-app"],meta[name=robots],meta[name="theme-color"]')].map(e=>e.outerHTML).join(''));window.__F=F;document.open();document.write(h);document.close()}
 (async()=>{try{const t=(await load()).trim(),i=t.indexOf('\n'),H=JSON.parse(t.slice(0,i)),D=un64(t.slice(i+1).trim()),iv=un64(H.iv),salt=un64(H.salt);
  const dec=k=>crypto.subtle.decrypt({name:'AES-GCM',iv},k,D);let s=null;try{s=await db(o=>o.get('cle'))}catch{}
  if(s?.salt===H.salt){say('Ouverture…');let b=null;try{b=await dec(s.k)}catch{}if(b)return await run(b)}

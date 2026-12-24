@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Cénote</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Cénote">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0d1722">
+<link rel="apple-touch-icon" href="icone.png"><link rel="icon" href="icone.png">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;min-height:100%;background:#0d1722;color:#fff0cf;font:400 18px/1.4 Georgia,serif}
+body{display:flex;min-height:100vh;min-height:100dvh;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+main{display:flex;flex-wrap:wrap;gap:20px 36px;align-items:center;justify-content:center;max-width:760px}
+img{width:min(210px,52vw,56vh);border-radius:22%;display:block}form,#w{width:min(330px,86vw)}
+input{width:100%;height:50px;padding:0 14px;font:18px system-ui;color:#fff0cf;background:#07101a;border:2px solid #a88246;border-radius:0}
+button{width:100%;height:50px;margin-top:10px;border:0;font:700 19px Georgia,serif;color:#241808;background:#f0bd66}button:disabled{opacity:.5}
+p{margin:0 0 10px}#s{min-height:1.4em;margin:10px 0 0}small{display:block;margin-top:12px;font-size:15px;opacity:.8}
+</style></head><body><main><img src="icone.png" alt="Cénote"><div id="w">
+<form id="f" hidden><p id="i">Entre ton mot de passe pour ouvrir le jeu.</p><input id="p" type="password" autocomplete="current-password" aria-label="Mot de passe" required><button id="g">Entrer</button></form>
+<p id="s" role="status">Chargement…</p><small id="h" hidden>Pour jouer en plein écran : touche Partager, puis « Sur l’écran d’accueil ». Ouvre ensuite Cénote depuis son icône.</small></div></main>
+<script>{
+const $=i=>document.getElementById(i),say=t=>$('s').textContent=t,U='jeu.txt';
+if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches))$('h').hidden=false;
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.storage?.persist?.().catch(()=>{});
+const db=f=>new Promise((ok,no)=>{const r=indexedDB.open('cenote-cle',1);r.onupgradeneeded=()=>r.result.createObjectStore('k');r.onerror=()=>no(r.error);r.onsuccess=()=>{const t=r.result.transaction('k','readwrite'),q=f(t.objectStore('k'));t.oncomplete=()=>{r.result.close();ok(q.result)};t.onerror=()=>no(t.error)}});
+const tag=r=>(r.headers.get('etag')||r.headers.get('last-modified')||'').replace(/^W\//,'').replace(/-gzip"$/,'"');
+async function load(){let c=null,old=null;try{c=await caches.open('cenote-jeu');old=await c.match(U)}catch{}
+ try{if(old){const h=await fetch(U,{method:'HEAD',cache:'no-store',signal:AbortSignal.timeout(4000)});if(!h.ok||tag(h)===old.headers.get('x-tag'))return old.text()}
+  const r=await fetch(U,{cache:'no-store'});if(!r.ok)throw Error(r.status===404?'Le fichier jeu.txt manque sur GitHub.':'Erreur '+r.status);
+  const P=[];let n=0;const d=r.body.getReader();for(;;){const{done,value}=await d.read();if(done)break;P.push(value);n+=value.length;say('Téléchargement… '+(n/1e6).toFixed(1)+' Mo')}
+  const b=new Blob(P);try{await c?.put(U,new Response(b,{headers:{'x-tag':tag(r),'content-type':'text/plain'}}))}catch{}return b.text()
+ }catch(e){if(old)return old.text();throw e}}
+const un64=s=>{const n=s.length,o=new Uint8Array(n/4*3-(s.endsWith('==')?2:s.endsWith('=')?1:0));let k=0;for(let i=0;i<n;i+=1048576){const b=atob(s.slice(i,i+1048576));for(let j=0;j<b.length;j++)o[k++]=b.charCodeAt(j)}return o};
+async function run(buf){const L=new DataView(buf).getUint32(0),H=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,L))),F={};let o=4+L;
+ for(const[n,t,l,z]of H){let b=new Blob([new Uint8Array(buf,o,l)],{type:t});o+=l;if(z)b=new Blob([await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()],{type:t});F[n]=b}
+ let h=await F['jeu.html'].text();h=h.replace(/%%([\w.]+)%%/g,(_,n)=>URL.createObjectURL(F[n]));window.__F=F;document.open();document.write(h);document.close()}
+(async()=>{try{const t=(await load()).trim(),i=t.indexOf('\n'),H=JSON.parse(t.slice(0,i)),D=un64(t.slice(i+1).trim()),iv=un64(H.iv),salt=un64(H.salt);
+ const dec=k=>crypto.subtle.decrypt({name:'AES-GCM',iv},k,D);let s=null;try{s=await db(o=>o.get('cle'))}catch{}
+ if(s?.salt===H.salt){say('Ouverture…');let b=null;try{b=await dec(s.k)}catch{}if(b)return await run(b)}
+ if(s)$('i').textContent='Nouvelle version du jeu : entre ton mot de passe une fois.';
+ say('');$('f').hidden=false;
+ $('f').onsubmit=async e=>{e.preventDefault();$('g').disabled=true;say('Ouverture…');let b=null,k;try{const m=await crypto.subtle.importKey('raw',new TextEncoder().encode($('p').value.normalize('NFC').trim()),'PBKDF2',false,['deriveKey']);k=await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:H.n},m,{name:'AES-GCM',length:256},false,['decrypt']);b=await dec(k)}catch{}
+  if(!b){$('g').disabled=false;$('p').select();say('Mot de passe incorrect.');return}
+  try{await db(o=>o.put({salt:H.salt,k},'cle'))}catch{}try{await run(b)}catch(e){say('Le jeu n’a pas pu s’ouvrir : '+e.message)}}
+ }catch(e){say(navigator.onLine===false?'Connecte-toi à internet pour le premier lancement.':'Le jeu n’a pas pu se charger. '+(e?.message||''))}})();
+}</script></body></html>
